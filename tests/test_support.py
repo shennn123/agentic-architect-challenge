@@ -5,8 +5,10 @@ import pytest
 from architect.common.config import DATA_DIR
 from architect.common.llm import LLMError
 from architect.support import prompts
+from architect.support.evaluate import evaluate
 from architect.support.history import ContactHistory
-from architect.support.models import Email, Flag, Status
+from architect.support.loadtest import run_load_test
+from architect.support.models import Email, Flag, Status, TicketResult
 from architect.support.pipeline import SupportPipeline
 from architect.support.triage import find_flags, mentions_refund
 
@@ -17,6 +19,9 @@ GOOD_DRAFT = {
     "body": "Choose Forgot password on the sign-in page. The link works for 60 minutes.",
     "citations": [{"chunk_id": "product_faq#1", "quote": QUOTE}],
 }
+
+
+NO_ANSWER = {"answerable": False, "body": "", "citations": []}
 
 
 def make_email(body="How do I reset my password?", *, id="m1", sender="a@example.com", at=NOW):
@@ -35,6 +40,7 @@ def build(fake_model):
         tasks = {
             "classify": prompts.CLASSIFY,
             "draft": prompts.DRAFT,
+            "rewrite": prompts.REWRITE_QUERY,
             "refund": prompts.SELECT_REFUND_CLAUSES,
             "check": prompts.CHECK_GROUNDING,
         }
@@ -164,9 +170,56 @@ def test_rejected_draft_is_retried_with_feedback(build):
     assert any("invented step" in c["messages"][-1].text for c in model.calls)
 
 
-def test_unanswerable_email_is_escalated(build):
-    pipeline, _, _ = build(draft={"answerable": False, "body": "", "citations": []})
-    assert pipeline.process(make_email("Do you support SAML?")).status is Status.ESCALATED
+def test_second_search_finds_what_the_customer_words_missed(build):
+    pipeline, seen, model = build(
+        draft=[NO_ANSWER, GOOD_DRAFT], rewrite={"keywords": "resetting password"}
+    )
+    result = pipeline.process(make_email("I am locked out"))
+    assert result.status is Status.DRAFT_READY
+    assert seen == ["classify", "draft", "rewrite", "draft", "check"]
+    users = [call["messages"][-1].text for call in model.calls]
+    assert QUOTE not in users[1] and QUOTE in users[3]
+
+
+def test_unanswerable_email_is_escalated_after_one_more_search(build):
+    pipeline, seen, _ = build(draft=NO_ANSWER, rewrite={"keywords": "plan price invoice"})
+    assert pipeline.process(make_email("Is SAML possible?")).status is Status.ESCALATED
+    assert seen == ["classify", "draft", "rewrite", "draft"]
+
+
+def test_second_search_without_new_evidence_is_escalated(build):
+    pipeline, seen, _ = build(draft=NO_ANSWER, rewrite={"keywords": "zebra"})
+    assert pipeline.process(make_email("Is SAML possible?")).status is Status.ESCALATED
+    assert seen == ["classify", "draft", "rewrite"]
+
+
+def test_evaluation_counts_missed_and_needless_escalations():
+    results = [
+        TicketResult(message_id="1", status="draft_ready", reply="365 days"),
+        TicketResult(message_id="2", status="escalated"),
+        TicketResult(message_id="3", status="escalated"),
+        TicketResult(message_id="4", status="escalated"),
+    ]
+    rows = [
+        {"tag": "a", "expected": {"status": "escalated", "forbidden": ["365"]}},
+        {"tag": "a", "expected": {"status": "draft_ready"}},
+        {"tag": "b", "expected": {"status": "escalated"}},
+        {},
+    ]
+    report = evaluate(results, rows)
+    assert (report["cases"], report["passed"]) == (3, 1)
+    assert (report["missed_escalations"], report["needless_escalations"]) == (1, 1)
+    assert report["by_tag"] == {"a": "0/2", "b": "1/1"}
+    assert len(report["failures"][0]["problems"]) == 2
+
+
+def test_load_with_failures_loses_no_email():
+    report = run_load_test(
+        DATA_DIR / "knowledge_base", emails=60, workers=16, latency_seconds=0.005, failure_rate=0.1
+    )
+    assert report["results_returned"] == report["tickets"] == 60
+    assert report["injected_failures"] > 0
+    assert report["missed_escalations"] == 0
 
 
 @pytest.mark.parametrize("error", [LLMError("down"), RuntimeError("bug")])

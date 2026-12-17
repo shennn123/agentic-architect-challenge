@@ -1,5 +1,7 @@
 # Agentic Architect Challenge
 
+[![test](https://github.com/shennn123/agentic-architect-challenge/actions/workflows/test.yml/badge.svg)](https://github.com/shennn123/agentic-architect-challenge/actions/workflows/test.yml)
+
 Three small programs that share one model client, one search index and one logging module.
 
 | Part | What it does | Code |
@@ -22,8 +24,8 @@ cp .env.example .env
 
 Put your key in `.env` as `GEMINI_API_KEY`. The other settings in that file are optional.
 
-Requests are limited to 10 per minute after a short burst, to suit a free key. The evaluation below
-therefore takes a few minutes. On a paid plan, raise `LLM_REQUESTS_PER_MINUTE`.
+Requests are limited to 10 per minute after a short burst, to suit a free key. The evaluations below
+therefore take several minutes. On a paid plan, raise `LLM_REQUESTS_PER_MINUTE`.
 
 Part 2 uses a browser for pages that need JavaScript. It finds an installed Edge or Chrome by
 itself. If you have neither, run `uv run playwright install chromium`.
@@ -32,7 +34,6 @@ itself. If you have neither, run `uv run playwright install chromium`.
 
 ```
 uv run architect support                 # process data/emails.jsonl
-uv run architect support --evaluate      # also compare with the expected labels
 uv run architect summarize https://en.wikipedia.org/wiki/Web_scraping --max-words 100
 uv run architect chat                    # ask about data/expense_policy.md
 ```
@@ -54,8 +55,37 @@ uv run ruff check .
 ```
 
 The tests need no API key or internet access. They use a fake model, so they prove the control
-flow, the guardrails and the request format. They do not measure answer quality;
-`support --evaluate` does that with the real model.
+flow, the guardrails and the request format. They do not measure answer quality.
+
+## Evaluate and load test
+
+```
+uv run architect evaluate support        # 47 emails, real model
+uv run architect evaluate chat           # 14 conversations, real model
+uv run architect loadtest                # 300 emails, simulated API, no key needed
+```
+
+Results with `gemini-3.1-flash-lite` on 18 December 2026:
+
+| Set | Passed | Missed escalations | Needless escalations |
+|---|---|---|---|
+| Support emails | 40 of 45 | 0 | 5 |
+| Chat | 14 of 14 | - | - |
+
+All 5 failures sent an answerable email to a human: one false data-loss flag, and four drafts that
+the fact checks rejected twice. I wrote the cases myself, so treat these as regression checks, not as
+an accuracy estimate. Two of the 47 emails have no label.
+
+The load test replaces only the network. With 0.8 s of simulated latency per call:
+
+| Workers | Failing API requests | Emails per second | p50 / p95 per email | Lost emails | Missed escalations |
+|---|---|---|---|---|---|
+| 8 | 5% | 4.0 | 1.6 s / 4.9 s | 0 | 0 |
+| 32 | 5% | 13.3 | 1.7 s / 4.4 s | 0 | 0 |
+| 32 | 30% | 7.7 | 2.6 s / 11.3 s | 0 | 0 |
+
+At 30% failures, 3 of 300 emails ran out of retries and went to a human. In real use the API quota
+is the limit, not this code: an email needs 1 to 7 calls.
 
 ## Part 1: support emails
 
@@ -63,6 +93,9 @@ flow, the guardrails and the request format. They do not measure answer quality;
 triage -> classify -+-> escalate
                     +-> refund_reply -------------------> draft ready | escalate
                     +-> retrieve -> draft <-> verify ---> draft ready | escalate
+                                    |  ^
+                                    v  |
+                               rewrite_query (once)
 ```
 
 - **Escalation comes first.** Rules catch data loss, outages, security breaches and repeat
@@ -71,6 +104,8 @@ triage -> classify -+-> escalate
   email is escalated.
 - **Refund replies contain no generated text.** The model only picks policy clauses; code inserts
   them word for word. Any other draft that mentions refunds is rejected.
+- **A failed search gets a second try.** If the sections found do not answer the email, the model
+  picks new keywords from the section titles. This covers synonyms and other languages.
 - **Other drafts are checked twice.** Code checks the quotes, source ids and numbers, then the
   model looks for unsupported claims. A draft gets one retry, then goes to a human.
 - **Nothing is sent.** The output is a draft for a human to approve. Any error escalates the email.
@@ -101,8 +136,12 @@ A LangGraph loop in which the model chooses after each step to search, calculate
 
 ## Known limits
 
-- Search matches keywords. It misses synonyms, and questions in another language than the knowledge
-  base usually escalate. Embeddings would fix this for a larger knowledge base.
+- Search matches keywords. The model bridges synonyms by reading all section titles, which works for
+  a small knowledge base. A large one needs embeddings.
+- If an email asks about a refund and something else, the reply covers the refund and a note tells
+  the reviewer about the rest.
+- The browser starts only if plain HTTP finds under 500 characters, so a page that loads part of its
+  text with JavaScript can be summarized incompletely.
 - The escalation patterns are English. Other languages rely on the model's classification.
 - Emails come from a file. A real deployment needs a mailbox connector and a durable queue.
 - The summarizer does not read robots.txt or block internal addresses. Add both before exposing it

@@ -1,6 +1,7 @@
 """A ReAct-style agent: the model decides after every step whether to use a tool or answer."""
 
 import sqlite3
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -49,6 +50,14 @@ class AgentState(MessagesState):
     summary: str
 
 
+@dataclass(frozen=True)
+class AgentReply:
+    """An answer, and the names of the tools called for it in order."""
+
+    text: str
+    tools: list[str]
+
+
 class DocumentAgent:
     def __init__(
         self, model: BaseChatModel, document: Path, checkpointer: BaseCheckpointSaver
@@ -68,13 +77,14 @@ class DocumentAgent:
         graph.add_edge("compact_memory", END)
         self._graph = graph.compile(checkpointer=checkpointer)
 
-    def ask(self, question: str, thread_id: str) -> str:
+    def ask(self, question: str, thread_id: str) -> AgentReply:
         """Answer one message. Conversations with different thread ids share nothing."""
         with trace():
             config = {"configurable": {"thread_id": thread_id}}
             state = self._graph.invoke({"messages": [HumanMessage(question)]}, config)
-            answer = next(m for m in reversed(state["messages"]) if isinstance(m, AIMessage))
-            return answer.text
+            answers = [m for m in _current_turn(state["messages"]) if isinstance(m, AIMessage)]
+            tools = [call["name"] for m in answers for call in m.tool_calls]
+            return AgentReply(answers[-1].text, tools)
 
     def _decide(self, state: AgentState) -> dict:
         system = self._system
@@ -118,12 +128,13 @@ def _next_step(state: AgentState) -> Literal["tools", "compact_memory"]:
 
 
 def _tool_rounds_this_turn(messages: list[AnyMessage]) -> int:
-    rounds = 0
-    for message in reversed(messages):
-        if isinstance(message, HumanMessage):
-            break
-        rounds += isinstance(message, AIMessage) and bool(message.tool_calls)
-    return rounds
+    return sum(isinstance(m, AIMessage) and bool(m.tool_calls) for m in _current_turn(messages))
+
+
+def _current_turn(messages: list[AnyMessage]) -> list[AnyMessage]:
+    """Return the messages after the last one from the user."""
+    start = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
+    return messages[start + 1 :]
 
 
 def _drop_unanswered_tool_calls(messages: list[AnyMessage]) -> list[AnyMessage]:

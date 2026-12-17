@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -27,12 +28,65 @@ class _JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False, default=str)
 
 
+class RunStats(logging.Handler):
+    """Adds up the logged events of a run, so metrics and logs can never disagree."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._events: dict[str, list[dict[str, Any]]] = {"llm_call": [], "ticket": []}
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.getMessage() in self._events:
+            self._events[record.getMessage()].append(record.fields)
+
+    def summary(self) -> dict[str, Any]:
+        calls, tickets = self._events["llm_call"], self._events["ticket"]
+        result: dict[str, Any] = {
+            "llm_calls": len(calls),
+            "llm_failures": sum(call["outcome"] != "ok" for call in calls),
+            "input_tokens": sum(call.get("input_tokens") or 0 for call in calls),
+            "output_tokens": sum(call.get("output_tokens") or 0 for call in calls),
+            "llm_call_ms": _percentiles([call["duration_ms"] for call in calls]),
+        }
+        if tickets:
+            result["tickets"] = len(tickets)
+            result["ticket_ms"] = _percentiles([ticket["duration_ms"] for ticket in tickets])
+        return result
+
+
+def _percentiles(values: list[int]) -> dict[str, int]:
+    """Nearest-rank percentiles. Durations include waiting for the rate limiter and retries."""
+    if not values:
+        return {}
+    ordered = sorted(values)
+    return {
+        "p50": ordered[math.ceil(0.50 * len(ordered)) - 1],
+        "p95": ordered[math.ceil(0.95 * len(ordered)) - 1],
+        "max": ordered[-1],
+    }
+
+
+@contextmanager
+def collect_stats() -> Iterator[RunStats]:
+    """Collect statistics for everything that runs inside the block."""
+    stats = RunStats()
+    previous_level = _logger.level
+    _logger.addHandler(stats)
+    _logger.setLevel(logging.INFO)
+    try:
+        yield stats
+    finally:
+        _logger.removeHandler(stats)
+        _logger.setLevel(previous_level)
+
+
 def configure_logging() -> None:
     """Send JSON logs to stderr so that stdout stays clean for results."""
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(_JsonFormatter())
+    handler.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
     _logger.handlers = [handler]
-    _logger.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
+    _logger.setLevel(logging.INFO)  # the level above only limits what is printed
     _logger.propagate = False
 
 

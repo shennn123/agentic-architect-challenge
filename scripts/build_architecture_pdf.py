@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from reportlab.graphics.shapes import Drawing, Line, Polygon, Rect, String
+from reportlab.graphics.shapes import Drawing, Group, Line, Polygon, Rect, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -28,7 +28,7 @@ BODY = ParagraphStyle("body", fontName="Helvetica", fontSize=8.3, leading=10.6, 
 CELL = ParagraphStyle("cell", parent=BODY, fontSize=7.8, leading=9.6)
 
 
-def _box(d: Drawing, x: float, y: float, w: float, label: str, note: str, fill) -> None:
+def _box(d: Group, x: float, y: float, w: float, label: str, note: str, fill) -> None:
     d.add(Rect(x, y, w, 28, rx=3, ry=3, fillColor=fill, strokeColor=MUTED, strokeWidth=0.6))
     d.add(String(x + w / 2, y + 16, label, fontName="Helvetica-Bold", fontSize=8,
                  textAnchor="middle", fillColor=INK))  # fmt: skip
@@ -36,7 +36,7 @@ def _box(d: Drawing, x: float, y: float, w: float, label: str, note: str, fill) 
                  textAnchor="middle", fillColor=MUTED))  # fmt: skip
 
 
-def _arrow(d: Drawing, *points: tuple[float, float]) -> None:
+def _arrow(d: Group, *points: tuple[float, float]) -> None:
     for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
         d.add(Line(x1, y1, x2, y2, strokeColor=MUTED, strokeWidth=0.9))
     (x1, y1), (x2, y2) = points[-2:]
@@ -50,7 +50,9 @@ def _arrow(d: Drawing, *points: tuple[float, float]) -> None:
 
 
 def _support_diagram() -> Drawing:
-    d = Drawing(WIDTH, 124)
+    canvas = Drawing(WIDTH, 138)
+    d = Group(transform=(1, 0, 0, 1, 0, 14))  # leaves room for the arrow below
+    canvas.add(d)
     _box(d, 0, 48, 72, "Triage", "rules + history", GREY)
     _box(d, 94, 48, 72, "Classify", "model", BLUE)
     _box(d, 226, 92, 92, "Escalate", "human agent", RED)
@@ -79,7 +81,19 @@ def _support_diagram() -> Drawing:
     _arrow(d, (406, 32), (406, 106), (318, 106))
     d.add(String(362, 109, "failed checks or any error", fontName="Helvetica-Oblique",
                  fontSize=6.6, textAnchor="middle", fillColor=MUTED))  # fmt: skip
-    return d
+    _arrow(d, (334, 4), (334, -5), (256, -5), (256, 4))
+    d.add(
+        String(
+            295,
+            -12,
+            "no answer found: search once more with new words",
+            fontName="Helvetica-Oblique",
+            fontSize=6.6,
+            textAnchor="middle",
+            fillColor=MUTED,
+        )
+    )
+    return canvas
 
 
 def _table(rows: list[tuple[str, ...]], widths: list[float]) -> Table:
@@ -153,7 +167,7 @@ def main() -> None:
                 (
                     "BM25 keyword search",
                     "No extra service; easy to inspect",
-                    "Misses synonyms and other languages",
+                    "The model must bridge synonyms; large sets need more",
                 ),
                 (
                     "Second model call to verify drafts",
@@ -200,8 +214,8 @@ def main() -> None:
         Paragraph(
             "Every step logs its trace id, duration and outcome; model calls also log tokens. "
             "Message text is not logged. Offline tests cover control flow, guardrails and the API "
-            "request format. A labelled email set measures real-model accuracy and missed "
-            "escalations.",
+            "request format. Labelled emails and conversations measure the real model. A load test "
+            "with 5% failing requests processed 300 emails at 13 per second and lost none.",
             BODY,
         ),
     ]

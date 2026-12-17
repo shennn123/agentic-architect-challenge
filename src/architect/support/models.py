@@ -66,6 +66,10 @@ class Draft(BaseModel):
     citations: list[Citation]
 
 
+class SearchKeywords(BaseModel):
+    keywords: str = Field(description="English search words, separated by spaces")
+
+
 class RefundClauses(BaseModel):
     clause_ids: list[str] = Field(description="Ids of the policy clauses that answer the email")
     has_other_questions: bool = Field(description="True if the email also asks something else")

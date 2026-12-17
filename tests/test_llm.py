@@ -58,7 +58,7 @@ def test_tool_calls_keep_the_thought_signature():
         return httpx.Response(200, json=reply)
 
     agent = DocumentAgent(_model(handler), DATA_DIR / "expense_policy.md", InMemorySaver())
-    assert agent.ask("1+1?", "t") == "2"
+    assert agent.ask("1+1?", "t").text == "2"
     parts = [part for content in bodies[1]["contents"] for part in content["parts"]]
     assert any(part.get("thoughtSignature") == "c2ln" for part in parts)
     assert any("functionResponse" in part for part in parts)

@@ -34,6 +34,13 @@ Rules:
 - Write in the customer's language, in plain and friendly sentences, under 150 words.
 - Sign as "Northwind Notes Support"."""
 
+REWRITE_QUERY = f"""You improve a search in the Northwind Notes help center.
+{_UNTRUSTED}
+
+A search with the customer's own words did not find the answer. The search matches exact English
+words, not synonyms. Choose up to 8 keywords for a second search. Prefer words from the titles in
+<section_titles> that could hold the answer, and translate the question if it is not in English."""
+
 SELECT_REFUND_CLAUSES = f"""You choose which clauses of our refund policy a customer should see.
 {_UNTRUSTED}
 

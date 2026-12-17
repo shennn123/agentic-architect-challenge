@@ -6,8 +6,10 @@ from architect.common.config import DATA_DIR
 from architect.common.llm import LLMError
 from architect.common.retrieval import SearchIndex, load_chunks
 from architect.docagent import agent as module
-from architect.docagent.agent import DocumentAgent, open_memory
-from architect.docagent.tools import evaluate, make_search_tool
+from architect.docagent.agent import AgentReply, DocumentAgent, open_memory
+from architect.docagent.evaluate import evaluate, find_problems
+from architect.docagent.tools import evaluate as calculate
+from architect.docagent.tools import make_search_tool
 
 DOCUMENT = DATA_DIR / "expense_policy.md"
 
@@ -35,7 +37,7 @@ def make_agent(fake_model):
     ],
 )
 def test_calculator(expression, value):
-    assert evaluate(expression) == pytest.approx(value)
+    assert calculate(expression) == pytest.approx(value)
 
 
 @pytest.mark.parametrize(
@@ -44,7 +46,7 @@ def test_calculator(expression, value):
 )
 def test_calculator_rejects_unsafe_or_invalid_input(expression):
     with pytest.raises(ValueError):
-        evaluate(expression)
+        calculate(expression)
 
 
 def test_search_shows_section_titles_to_guide_the_model():
@@ -64,12 +66,12 @@ def test_agent_chains_search_and_calculator(make_agent):
         return f"Result: {tool_results[-1].text}"
 
     agent, _ = make_agent(respond)
-    assert agent.ask("Meals for 3 days abroad?", "t") == "Result: 3 * 85 = 255"
+    assert agent.ask("Meals for 3 days abroad?", "t").text == "Result: 3 * 85 = 255"
 
 
 def test_agent_can_answer_without_tools(make_agent):
     agent, model = make_agent(lambda m, k: "Hello!")
-    assert agent.ask("Hi", "t") == "Hello!"
+    assert agent.ask("Hi", "t").text == "Hello!"
     assert len(model.calls) == 1
 
 
@@ -83,8 +85,8 @@ def test_memory_survives_a_restart_and_is_separate_per_thread(make_agent, tmp_pa
 
     second = open_memory(tmp_path / "memory.db")
     agent, _ = make_agent(respond, second)
-    assert agent.ask("Who am I?", "a") == "Li Wei"
-    assert agent.ask("Who am I?", "b") == "unknown"
+    assert agent.ask("Who am I?", "a").text == "Li Wei"
+    assert agent.ask("Who am I?", "b").text == "unknown"
     second.conn.close()
 
 
@@ -108,7 +110,7 @@ def test_tool_loops_are_stopped(make_agent):
         return call_tool("calculator", expression="1+1") if "tools" in kwargs else "Stopped."
 
     agent, model = make_agent(respond)
-    assert agent.ask("loop", "t") == "Stopped."
+    assert agent.ask("loop", "t").text == "Stopped."
     assert len(model.calls) == module.MAX_TOOL_ROUNDS + 1
 
 
@@ -124,9 +126,25 @@ def test_conversation_continues_after_a_model_failure(make_agent):
     agent, _ = make_agent(respond)
     with pytest.raises(LLMError):
         agent.ask("one", "t")
-    assert agent.ask("two", "t") == "Back."
+    assert agent.ask("two", "t").text == "Back."
 
 
 def test_unanswered_tool_calls_are_not_sent_to_the_api():
     messages = [HumanMessage("a"), call_tool("calculator", expression="1"), HumanMessage("b")]
     assert module._drop_unanswered_tool_calls(messages) == [messages[0], messages[2]]
+
+
+def test_evaluation_checks_answer_and_tools():
+    case = {"tools": ["calculator"], "contains": ["1040"]}
+    assert find_problems(AgentReply("It is $1,040.", ["calculator"]), case) == []
+    assert len(find_problems(AgentReply("It is $900.", ["search_document"]), case)) == 2
+
+
+def test_evaluation_reports_failures(make_agent):
+    agent, _ = make_agent(lambda m, k: "Hello!")
+    cases = [
+        {"id": "good", "turns": ["Hi"], "tools": [], "contains": ["hello"]},
+        {"id": "bad", "turns": ["Hi"], "contains": ["bye"]},
+    ]
+    report = evaluate(agent, cases)
+    assert report["passed"] == 1 and report["failures"][0]["id"] == "bad"

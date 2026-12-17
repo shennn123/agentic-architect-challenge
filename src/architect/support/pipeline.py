@@ -3,6 +3,9 @@
     triage -> classify -+-> escalate
                         +-> refund_reply ------------------+-> escalate | END
                         +-> retrieve -> draft <-> verify --+-> escalate | END
+                                         |  ^
+                                         v  |
+                                     rewrite_query (once, if no answer was found)
 
 Escalation is decided before any drafting node can run.
 """
@@ -29,6 +32,7 @@ from architect.support.models import (
     Flag,
     GroundingVerdict,
     RefundClauses,
+    SearchKeywords,
     Status,
     TicketResult,
 )
@@ -41,6 +45,7 @@ from architect.support.triage import (
 
 MAX_DRAFTS = 2
 REFUND_POLICY_FILE = "refund_policy.pdf"
+_NO_ANSWER = "The knowledge base does not answer this email."
 
 
 class TicketState(TypedDict, total=False):
@@ -48,6 +53,7 @@ class TicketState(TypedDict, total=False):
     flags: list[Flag]
     classification: Classification
     evidence: list[Chunk]
+    query_rewritten: bool
     draft: Draft
     draft_count: int
     problems: list[str]
@@ -78,7 +84,7 @@ class SupportPipeline:
 
     def process(self, email: Email) -> TicketResult:
         """Process one email. Any failure becomes an escalation, never a lost email."""
-        with trace(email.message_id):
+        with trace(email.message_id), timed("ticket") as fields:
             try:
                 self._history.record(email)
                 state = self._graph.invoke({"email": email})
@@ -90,7 +96,7 @@ class SupportPipeline:
                     status=Status.ESCALATED,
                     reason="Internal error; please handle by hand.",
                 )
-            log_event("ticket_done", status=result.status, flags=result.flags)
+            fields.update(status=result.status, flags=result.flags)
             return result
 
     def process_batch(self, emails: Iterable[Email], max_workers: int = 8) -> list[TicketResult]:
@@ -111,6 +117,7 @@ class SupportPipeline:
             "refund_reply": self._refund_reply,
             "retrieve": self._retrieve,
             "draft": self._draft,
+            "rewrite_query": self._rewrite_query,
             "verify": self._verify,
             "escalate": self._escalate,
         }
@@ -122,6 +129,7 @@ class SupportPipeline:
         graph.add_conditional_edges("refund_reply", _escalate_or_finish)
         graph.add_edge("retrieve", "draft")
         graph.add_conditional_edges("draft", self._after_draft)
+        graph.add_conditional_edges("rewrite_query", self._after_rewrite_query)
         graph.add_conditional_edges("verify", self._after_verify)
         graph.add_edge("escalate", END)
         return graph.compile()
@@ -192,11 +200,38 @@ class SupportPipeline:
         except LLMError as exc:
             return {"escalation_reason": f"Drafting failed ({exc})."}
         if not draft.answerable:
-            return {"escalation_reason": "The knowledge base does not answer this email."}
+            if state.get("query_rewritten"):
+                return {"escalation_reason": _NO_ANSWER}
+            return {"draft": draft}
         return {"draft": draft, "draft_count": state["draft_count"] + 1}
 
-    def _after_draft(self, state: TicketState) -> Literal["escalate", "verify"]:
-        return "escalate" if state.get("escalation_reason") else "verify"
+    def _after_draft(self, state: TicketState) -> Literal["escalate", "rewrite_query", "verify"]:
+        if state.get("escalation_reason"):
+            return "escalate"
+        return "verify" if state["draft"].answerable else "rewrite_query"
+
+    def _rewrite_query(self, state: TicketState) -> dict:
+        """Search once more with words the model picks, since BM25 does not know synonyms."""
+        titles = "\n".join(chunk.title for chunk in self._index.chunks)
+        try:
+            result = ask_structured(
+                self._model,
+                prompts.REWRITE_QUERY,
+                f"{_email_block(state['email'])}\n<section_titles>\n{titles}\n</section_titles>",
+                SearchKeywords,
+                purpose="rewrite_query",
+            )
+        except LLMError as exc:
+            return {"escalation_reason": f"The second search failed ({exc})."}
+        seen = state["evidence"]
+        new = [chunk for chunk in self._index.search(result.keywords) if chunk not in seen]
+        log_event("query_rewritten", new_sections=len(new))
+        if not new:  # the same evidence would lead to the same answer
+            return {"escalation_reason": _NO_ANSWER}
+        return {"evidence": [*new, *seen], "query_rewritten": True}
+
+    def _after_rewrite_query(self, state: TicketState) -> Literal["escalate", "draft"]:
+        return "escalate" if state.get("escalation_reason") else "draft"
 
     def _verify(self, state: TicketState) -> dict:
         draft, evidence = state["draft"], state["evidence"]
