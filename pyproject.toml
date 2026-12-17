@@ -1,0 +1,43 @@
+[project]
+name = "agentic-architect-challenge"
+version = "0.1.0"
+description = "Support-email agent, resilient web summarizer and document Q&A agent"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "beautifulsoup4>=4.12",
+    "httpx>=0.27",
+    "langchain-core>=1.0",
+    "langchain-google-genai>=4.0",
+    "langgraph>=1.0",
+    "langgraph-checkpoint-sqlite>=3.0",
+    "playwright>=1.49",
+    "pydantic>=2.9",
+    "pypdf>=5.0",
+    "python-dotenv>=1.0",
+    "trafilatura>=2.0",
+]
+
+[project.scripts]
+architect = "architect.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "reportlab>=4", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/architect"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["src/architect/scraper/original_broken.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["SIM905"]  # a split string is easier to read than a long word list
