@@ -1,0 +1,26 @@
+{"supported": true, "sources": ["product_faq#5"], "reply": "You can download your invoices by going to Settings, then Billing, and selecting Invoices.\n\nBest regards,\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#2"], "reply": "To force a sync, please open Settings, select Sync, and then choose Sync now. Please ensure both devices are online, signed in to the same account, and running version 5.2 or later.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#1"], "reply": "I'm sorry you are locked out! Choose \"Forgot password\" on the sign-in page and enter your account email, and we will email you a reset link. It works for 60 minutes.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#7"], "reply": "We answer emails from Monday to Friday, 09:00 to 18:00 UTC. You can usually expect a first reply within one business day.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#5"], "reply": "To add a new card, the account owner can go to Settings, Billing, Payment method. The new card will be used from your next billing date.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#4"], "reply": "For a group, we have the Team plan, which costs $12 per user each month.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#3"], "reply": "Yes, you can save your notes as a PDF. Go to Settings, then Data, and choose Export. This works on your current plan, whichever one you have.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#6"], "reply": "You can cancel in Settings under Billing by choosing Cancel plan. You keep your plan until the period you paid for ends. After that, you will be on the Free plan.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#1"], "reply": "您好！请打开登录页面，选择“Forgot password”，然后输入您的账户邮箱。重置链接在 60 分钟内有效。\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#4"], "reply": "Pro 版每月 8 美元，或每年 80 美元，笔记数量不限。\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#1", "product_faq#5"], "reply": "To reset your password, use \"Forgot password\" on the sign-in page. Your invoices are in Settings, Billing, Invoices. Let us know if you need more help.\n\nNorthwind Notes Support"}
+{"supported": true, "sources": ["product_faq#4"], "reply": "Thank you for your interest! You can keep up to 500 notes for free.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#5"], "reply": "Your invoices are under Settings, Billing, Invoices. We also email a copy to you every month.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#2"], "reply": "Open Settings, choose Sync, then choose Sync now. If that fails, reinstall the app and your notes will come back.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#1"], "reply": "Choose \"Forgot password\" on the sign-in page. You can also reset your password by text message.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#7"], "reply": "We reply from Monday to Friday, and Pro customers get a faster answer.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#5"], "reply": "You can change the card under Settings, Billing, Payment method. The new card is charged immediately.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#4"], "reply": "The Team plan costs $12 per user per month, and there is a discount for larger groups.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#3"], "reply": "Open Settings, choose Data, then choose Export. You can export to PDF, Markdown or Word.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#3"], "reply": "Export is in Settings under Data, and it is only available on the Pro plan.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#6"], "reply": "Choose Cancel plan in Settings, Billing. Your plan ends right away.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#6"], "reply": "Choose Cancel plan in Settings, Billing. We will keep your notes safe forever.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#2"], "reply": "Sync runs when a device is online. Our engineers have found the problem and will fix it tomorrow.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#1"], "reply": "您好！请在登录页面选择“Forgot password”。如果没有收到邮件，我们会打电话帮您重置。\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#4"], "reply": "The Pro plan costs $8 per month, and you can try it free for a month first.\n\nNorthwind Notes Support"}
+{"supported": false, "sources": ["product_faq#5"], "reply": "Any team member can change the payment card under Settings, Billing, Payment method.\n\nNorthwind Notes Support"}

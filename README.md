@@ -27,6 +27,9 @@ Put your key in `.env` as `GEMINI_API_KEY`. The other settings in that file are 
 Requests are limited to 10 per minute after a short burst, to suit a free key. The evaluations below
 therefore take several minutes. On a paid plan, raise `LLM_REQUESTS_PER_MINUTE`.
 
+The free tier also allows only 500 requests per day for this model, and one support evaluation uses
+about 140. If `llm_failures` in a report is not 0, the quota ran out and the scores mean nothing.
+
 Part 2 uses a browser for pages that need JavaScript. It finds an installed Edge or Chrome by
 itself. If you have neither, run `uv run playwright install chromium`.
 
@@ -62,6 +65,7 @@ flow, the guardrails and the request format. They do not measure answer quality.
 ```
 uv run architect evaluate support        # 47 emails, real model
 uv run architect evaluate chat           # 14 conversations, real model
+uv run architect evaluate grounding      # 26 replies for the fact check, real model
 uv run architect loadtest                # 300 emails, simulated API, no key needed
 ```
 
@@ -73,7 +77,16 @@ Results with `gemini-3.1-flash-lite` on 18 December 2026:
 | Chat | 14 of 14 | - | - |
 
 All 5 failures sent an answerable email to a human: one false data-loss flag, and four drafts that
-the fact checks rejected twice. I wrote the cases myself, so treat these as regression checks, not as
+the fact checks rejected twice. The model's fact check was then revised. Measured on 14 replies with
+an invented claim and 12 good ones:
+
+| Fact check | Invented replies caught | Good replies rejected |
+|---|---|---|
+| Before (2 runs) | 28 of 28 | 6 of 24 |
+| After (3 runs) | 42 of 42 | 1 of 36 |
+
+The support emails have not been fully rerun since that change, because the daily free quota ran out.
+I wrote the cases myself, so treat these as regression checks, not as
 an accuracy estimate. Two of the 47 emails have no label.
 
 The load test replaces only the network. With 0.8 s of simulated latency per call:

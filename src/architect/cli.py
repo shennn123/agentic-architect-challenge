@@ -39,7 +39,7 @@ def _parse_args() -> argparse.Namespace:
     support.set_defaults(run=_run_support)
 
     evaluate = commands.add_parser("evaluate", help="Measure quality on labelled cases")
-    evaluate.add_argument("part", choices=["support", "chat"])
+    evaluate.add_argument("part", choices=["support", "chat", "grounding"])
     evaluate.set_defaults(run=_run_evaluate)
 
     loadtest = commands.add_parser("loadtest", help="Load test Part 1 with a simulated API")
@@ -80,7 +80,11 @@ def _run_support(args: argparse.Namespace) -> int:
 
 
 def _run_evaluate(args: argparse.Namespace) -> int:
-    evaluate = _evaluate_support if args.part == "support" else _evaluate_chat
+    evaluate = {
+        "support": _evaluate_support,
+        "chat": _evaluate_chat,
+        "grounding": _evaluate_grounding,
+    }[args.part]
     with collect_stats() as stats:
         report = evaluate(build_chat_model(Settings.from_env()))
     print(json.dumps(report | {"stats": stats.summary()}, indent=2, ensure_ascii=False))
@@ -97,6 +101,14 @@ def _evaluate_support(model: BaseChatModel) -> dict:
     # A fresh history, so the result does not depend on earlier runs.
     pipeline = SupportPipeline(model, KNOWLEDGE_BASE, ContactHistory())
     return evaluate(pipeline.process_batch(Email.model_validate(row) for row in rows), rows)
+
+
+def _evaluate_grounding(model: BaseChatModel) -> dict:
+    from architect.common.retrieval import load_chunks
+    from architect.support.grounding import evaluate
+
+    chunks = {chunk.id: chunk for chunk in load_chunks(KNOWLEDGE_BASE / "product_faq.md")}
+    return evaluate(model, chunks, _read_jsonl(DATA_DIR / "eval" / "grounding.jsonl"))
 
 
 def _evaluate_chat(model: BaseChatModel) -> dict:

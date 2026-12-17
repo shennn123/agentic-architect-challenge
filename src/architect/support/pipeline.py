@@ -23,6 +23,7 @@ from architect.common.llm import LLMError, ask_structured
 from architect.common.observability import log_event, timed, trace
 from architect.common.retrieval import Chunk, SearchIndex, format_chunks, load_chunks
 from architect.support import prompts
+from architect.support.grounding import find_unsupported_claims
 from architect.support.guards import check_draft, render_refund_reply
 from architect.support.history import ContactHistory
 from architect.support.models import (
@@ -30,7 +31,6 @@ from architect.support.models import (
     Draft,
     Email,
     Flag,
-    GroundingVerdict,
     RefundClauses,
     SearchKeywords,
     Status,
@@ -238,17 +238,10 @@ class SupportPipeline:
         problems = check_draft(draft, evidence, state["classification"].categories)
         if not problems:  # exact checks are free, so the model only judges drafts that pass them
             try:
-                verdict = ask_structured(
-                    self._model,
-                    prompts.CHECK_GROUNDING,
-                    f"<sources>\n{format_chunks(evidence)}\n</sources>\n"
-                    f"<reply>\n{draft.body}\n</reply>",
-                    GroundingVerdict,
-                    purpose="check_grounding",
-                )
+                claims = find_unsupported_claims(self._model, draft.body, evidence)
             except LLMError as exc:
                 return {"escalation_reason": f"The draft could not be verified ({exc})."}
-            problems = [f"Not supported by the sources: {c}" for c in verdict.unsupported_claims]
+            problems = [f"Not supported by the sources: {c}" for c in claims]
         if not problems:
             return {
                 "problems": [],
