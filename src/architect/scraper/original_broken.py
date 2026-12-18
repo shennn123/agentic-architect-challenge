@@ -1,7 +1,7 @@
-"""ASSUMED starting point for Part 2. Kept for comparison; do not use.
+"""HYPOTHETICAL starting point for Part 2. Kept for comparison; do not use.
 
-The brief refers to "this script", but no script was attached. This is a reconstruction of the
-usual naive version that shows the failures the brief describes.
+The assessment asks candidates to write the script the brief refers to. This is the usual naive
+version, which shows the failures the brief describes.
 """
 
 import requests

@@ -125,8 +125,9 @@ triage -> classify -+-> escalate
 
 ## Part 2: web summarizer
 
-The brief mentions a script, but none was attached. `original_broken.py` is my reconstruction of
-the usual naive version, and the fixes below refer to it.
+The assessment asks candidates to write the hypothetical script themselves. `original_broken.py`
+is that script: the usual naive version, which fails in the ways the brief describes. The fixes
+below refer to it.
 
 | Problem | Fix |
 |---|---|

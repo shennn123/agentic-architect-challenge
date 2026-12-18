@@ -143,8 +143,8 @@ def main() -> None:
             "Fetch over HTTP, render in a browser only if little text is found, extract the main "
             "content, condense chunks in parallel, combine. The bottleneck was sending the whole "
             "page in one prompt. Code counts the words, asks for up to 2 rewrites, then cuts at a "
-            "sentence. No script came with the brief, so the repository includes an assumed "
-            "original.",
+            "sentence. As the assessment asks, the repository includes the hypothetical "
+            "original script.",
             BODY,
         ),
         Paragraph("Part 3: document agent (LangGraph)", HEADING),
