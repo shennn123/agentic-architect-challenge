@@ -118,69 +118,80 @@ def _table(rows: list[tuple[str, ...]], widths: list[float]) -> Table:
 
 def main() -> None:
     story = [
-        Paragraph("Agentic Architect Challenge: System Architecture", TITLE),
+        Paragraph("Agentic Architect Challenge: Architecture", TITLE),
         Spacer(1, 3),
         Paragraph(
-            "The model handles language: classifying, drafting, choosing tools. Code handles "
-            "whatever must always hold: escalation rules, refund wording, length limits. All three "
-            "parts use Gemini through one client with timeouts, retries, validated JSON output "
-            "and JSON logs.",
+            "I let the model do the language work (classify, draft, pick a tool) and kept the hard "
+            "requirements in plain Python: when to escalate, what a refund reply may say, how "
+            "long a summary can be. A prompt instruction is followed most of the time, not every "
+            "time. All three parts call Gemini through one small client that adds timeouts, "
+            "retries, JSON validation and logging.",
             BODY,
         ),
-        Paragraph("Part 1: support email agent (LangGraph)", HEADING),
+        Paragraph("Part 1: support emails (LangGraph)", HEADING),
         _support_diagram(),
         Spacer(1, 3),
         Paragraph(
-            "Escalation is decided before any drafting step can run. Rules catch data loss, "
-            "outages, breaches and more than 3 emails in 7 days; the model can add a flag but "
-            "never remove one. Refund replies quote the policy word for word, so there is no "
-            "generated refund text to get wrong. Other drafts must cite exact quotes and pass "
-            "number and grounding checks.",
+            "Escalation runs first: regex rules plus a contact count kept in SQLite, so a flagged "
+            "email never gets to the drafting step. The classifier can add a flag the rules "
+            "missed, but it cannot clear one. For refunds the model only picks which policy "
+            "clauses apply, and the reply pastes them word for word. Any other draft has to quote "
+            "its sources exactly. Code checks the quotes and numbers, then a second model call "
+            "looks for unsupported claims. A draft gets one retry, then goes to a human. Nothing "
+            "is sent automatically.",
             BODY,
         ),
         Paragraph("Part 2: web summarizer", HEADING),
         Paragraph(
-            "Fetch over HTTP, render in a browser only if little text is found, extract the main "
-            "content, condense chunks in parallel, combine. The bottleneck was sending the whole "
-            "page in one prompt. Code counts the words, asks for up to 2 rewrites, then cuts at a "
-            "sentence. As the assessment asks, the repository includes the hypothetical "
-            "original script.",
+            "My hypothetical original (original_broken.py) fetched the page, took all of its text "
+            "and sent it in one prompt. That one prompt is the bottleneck: a long page does not "
+            "fit. The fixed version retries the fetch, keeps only the main content, and opens a "
+            "real browser only when the static HTML has under 500 characters of text. It "
+            "summarizes 12,000-character chunks in parallel and then combines them. The word "
+            "limit is counted in code: up to 2 rewrites, then a cut at the end of a sentence.",
             BODY,
         ),
         Paragraph("Part 3: document agent (LangGraph)", HEADING),
         Paragraph(
-            "After each step the model chooses to search the document, use the calculator or "
-            "answer. SQLite keeps each conversation across restarts. Old turns are folded into a "
-            "summary that keeps facts such as the user's name.",
+            "A small loop: the model searches the document, uses the calculator, or answers, with "
+            "at most 5 tool rounds. Conversations are stored in SQLite, so they survive a "
+            "restart, and long ones get their older turns summarized. Two fixes came from "
+            "running the real model. It said the document had nothing on taxis until I listed "
+            "the section titles in the search tool's description, and it once got 17% of 2,340 "
+            "wrong until the calculator accepted percentages.",
             BODY,
         ),
         Paragraph("Trade-offs", HEADING),
         _table(
             [
-                ("Choice", "Gain", "Cost"),
+                ("What I chose", "Why", "What it costs"),
                 (
                     "Broad escalation rules",
-                    "Critical emails are rarely missed",
-                    "Some ordinary emails reach a human",
-                ),
-                ("Verbatim refund clauses", "No invented refund terms", "Replies sound formal"),
-                (
-                    "BM25 keyword search",
-                    "No extra service; easy to inspect",
-                    "The model must bridge synonyms; large sets need more",
+                    "Missing a critical email is the worst outcome",
+                    "Some ordinary emails go to a human",
                 ),
                 (
-                    "Second model call to verify drafts",
-                    "Catches claims that exact checks miss",
-                    "More latency and tokens per email",
+                    "Refund clauses pasted, not written",
+                    "The model cannot invent refund terms",
+                    "Replies read stiffly",
+                ),
+                (
+                    "Keyword search (BM25), no vector store",
+                    "Nothing extra to run; easy to see why a result matched",
+                    "No synonyms; would not scale to a large knowledge base",
+                ),
+                (
+                    "A second model call to check each draft",
+                    "Catches claims the exact checks miss",
+                    "Slower. My first prompt rejected 6 of 24 good drafts; now 1 of 36",
                 ),
                 (
                     "Browser only as a fallback",
                     "Most pages load fast",
-                    "A page with partial static text may not be rendered",
+                    "Pages with some static text and a scripted body are missed",
                 ),
             ],
-            [0.28, 0.35, 0.37],
+            [0.30, 0.34, 0.36],
         ),  # fmt: skip
         Paragraph("Failure points", HEADING),
         _table(
@@ -188,34 +199,41 @@ def main() -> None:
                 ("What can fail", "What happens"),
                 (
                     "Model is slow, rate limited or down",
-                    "Retry with backoff. Then: email escalates, chat keeps its history, summary "
-                    "reports an error",
+                    "Retry with backoff. After that the email escalates, the chat keeps its "
+                    "history, the summarizer reports an error",
                 ),
                 (
                     "Model returns invalid JSON",
-                    "One repair attempt that shows the error, then as above",
+                    "One repair attempt that includes the error, then as above",
                 ),
                 (
                     "Instructions hidden in an email or page",
-                    "Marked as data in prompts. Rule flags "
-                    "cannot be removed, and no reply is sent without a human",
+                    "The text is marked as data in the prompt. Rule flags cannot be removed, and "
+                    "a human approves every reply",
                 ),
                 ("Some page chunks fail", "Up to 25% are tolerated and reported; more is an error"),
-                ("Agent loops on tools", "Stopped after 5 rounds; it answers with what it has"),
+                (
+                    "Agent keeps calling tools",
+                    "Stopped after 5 rounds; it answers with what it has",
+                ),
                 (
                     "High load",
-                    "Bounded worker pools, shared request limit. Next step in production: a "
-                    "durable queue and more workers",
+                    "Bounded worker pool and one shared rate limit. For production I would add a "
+                    "durable queue",
                 ),
             ],
             [0.36, 0.64],
         ),  # fmt: skip
-        Paragraph("Operations", HEADING),
+        Paragraph("How I checked it", HEADING),
         Paragraph(
-            "Every step logs its trace id, duration and outcome; model calls also log tokens. "
-            "Message text is not logged. Offline tests cover control flow, guardrails and the API "
-            "request format. Labelled emails and conversations measure the real model. A load test "
-            "with 5% failing requests processed 300 emails at 13 per second and lost none.",
+            "79 offline tests run in CI without an API key. With the real model, 44 of 45 "
+            "labelled emails came out right, with 0 missed escalations and 1 sent to a human "
+            "unnecessarily; the chat agent passed 14 of 14 conversations. Against a simulated API "
+            "with 5% failing requests, 300 emails went through at about 13 per second and none "
+            "were lost. Each step logs a trace id, duration and outcome, and message text is "
+            "never logged. Known gaps: an email that mixes a refund with another question only "
+            "gets the refund part answered, and I wrote the small test set myself, so the numbers "
+            "are a sanity check.",
             BODY,
         ),
     ]
