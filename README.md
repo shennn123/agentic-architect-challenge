@@ -73,21 +73,21 @@ Results with `gemini-3.1-flash-lite` on 18 December 2026:
 
 | Set | Passed | Missed escalations | Needless escalations |
 |---|---|---|---|
-| Support emails | 40 of 45 | 0 | 5 |
+| Support emails | 44 of 45 | 0 | 1 |
 | Chat | 14 of 14 | - | - |
 
-All 5 failures sent an answerable email to a human: one false data-loss flag, and four drafts that
-the fact checks rejected twice. The model's fact check was then revised. Measured on 14 replies with
-an invented claim and 12 good ones:
+The one failure sent an answerable email to a human, because its draft failed the fact checks twice.
+An earlier run passed 40 of 45, with no missed escalation. Four of its five failures were good drafts
+that the model's fact check rejected, so that check was revised. Measured on 14 replies with an
+invented claim and 12 good ones:
 
 | Fact check | Invented replies caught | Good replies rejected |
 |---|---|---|
 | Before (2 runs) | 28 of 28 | 6 of 24 |
 | After (3 runs) | 42 of 42 | 1 of 36 |
 
-The support emails have not been fully rerun since that change, because the daily free quota ran out.
-I wrote the cases myself, so treat these as regression checks, not as
-an accuracy estimate. Two of the 47 emails have no label.
+I wrote the cases myself and the model's answers vary between runs, so treat these as regression
+checks, not as an accuracy estimate. Two of the 47 emails have no label.
 
 The load test replaces only the network. With 0.8 s of simulated latency per call:
 
